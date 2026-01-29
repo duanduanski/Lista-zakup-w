@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lista Zakupów Pro</title>
+    <style>
+        :root {
+            --primary: #4caf50;
+            --secondary: #2196f3;
+            --danger: #f44336;
+            --dark: #2c3e50;
+            --bg: #f0f2f5;
+            --white: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 15px;
+            color: var(--dark);
+        }
+
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+            background: var(--white);
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+        }
+
+        h1, h2 { text-align: center; margin-top: 0; margin-bottom: 20px; }
+
+        /* Formularze - Nowy Układ Stack (pionowy) */
+        .input-group { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 10px; 
+            margin-bottom: 25px; 
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 14px;
+            border: 2px solid #eee;
+            border-radius: 10px;
+            font-size: 16px;
+            outline: none;
+            box-sizing: border-box;
+            transition: border-color 0.3s;
+        }
+        input[type="text"]:focus { border-color: var(--secondary); }
+
+        button {
+            padding: 12px 16px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 16px;
+            transition: background 0.2s, transform 0.1s;
+        }
+        button:active { transform: scale(0.98); }
+
+        .btn-add { 
+            background: var(--primary); 
+            color: white; 
+            width: 100%; /* Przycisk na pełną szerokość */
+            box-shadow: 0 4px 6px rgba(76, 175, 80, 0.2);
+        }
+        
+        .btn-back { background: var(--dark); color: white; width: 100%; margin-bottom: 15px; }
+        .btn-danger { background: var(--danger); color: white; padding: 8px 12px; }
+        .btn-secondary { background: var(--secondary); color: white; padding: 8px 12px; margin-right: 4px; }
+
+        /* Listy */
+        ul { list-style: none; padding: 0; margin: 0; }
+        li {
+            background: #fff;
+            border: 1px solid #f0f0f0;
+            margin-bottom: 10px;
+            padding: 14px;
+            border-radius: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+        .clickable-area { flex: 1; cursor: pointer; font-size: 17px; }
+        .completed { text-decoration: line-through; color: #bbb; }
+
+        /* Panel narzędzi */
+        .tools {
+            display: flex;
+            gap: 10px;
+            margin-top: 30px;
+            border-top: 1px solid #eee;
+            padding-top: 20px;
+        }
+        .btn-tool { flex: 1; font-size: 13px; background: #e9ecef; color: var(--dark); }
+
+        /* Okna Modalne */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            align-items: center; justify-content: center;
+            z-index: 1000;
+            backdrop-filter: blur(2px);
+        }
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 20px;
+            width: 85%;
+            max-width: 350px;
+            text-align: center;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+        }
+        .modal-buttons { display: flex; gap: 10px; margin-top: 25px; justify-content: center; }
+        .modal-buttons button { flex: 1; }
+
+        .hidden { display: none; }
+    </style>
+
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2196f3">
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js')
+            .then(reg => console.log('Service Worker zarejestrowany!', reg))
+            .catch(err => console.log('Błąd rejestracji:', err));
+        });
+      }
+    </script>
+
+</head>
+<body>
+
+<div class="container">
+    <div id="lists-view">
+        <h1>🛍️ Moje Listy</h1>
+        <div class="input-group">
+            <input type="text" id="new-list-input" placeholder="Wpisz nazwę nowej listy...">
+            <button class="btn-add" onclick="handleAddList()">Dodaj listę</button>
+        </div>
+        <ul id="lists-container"></ul>
+        
+        <div class="tools">
+            <button class="btn-tool" onclick="exportData()">💾 Eksportuj</button>
+            <button class="btn-tool" onclick="document.getElementById('import-file').click()">📂 Importuj</button>
+            <input type="file" id="import-file" class="hidden" onchange="importData(event)">
+        </div>
+    </div>
+
+    <div id="items-view" class="hidden">
+        <button class="btn-back" onclick="closeList()">← Powrót do list</button>
+        <h2 id="active-list-title">Lista</h2>
+        <div class="input-group">
+            <input type="text" id="new-item-input" placeholder="Co chcesz kupić?">
+            <button class="btn-add" onclick="handleAddItem()">Dodaj do listy</button>
+        </div>
+        <ul id="items-container"></ul>
+    </div>
+</div>
+
+<div id="modal-confirm" class="modal">
+    <div class="modal-content">
+        <h3 id="confirm-msg">Czy na pewno usunąć?</h3>
+        <div class="modal-buttons">
+            <button onclick="closeModal('modal-confirm')">Anuluj</button>
+            <button class="btn-danger" id="confirm-yes-btn">Usuń</button>
+        </div>
+    </div>
+</div>
+
+<div id="modal-prompt" class="modal">
+    <div class="modal-content">
+        <h3>Edytuj nazwę</h3>
+        <input type="text" id="prompt-input">
+        <div class="modal-buttons">
+            <button onclick="closeModal('modal-prompt')">Anuluj</button>
+            <button class="btn-secondary" id="prompt-ok-btn">Zapisz</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let appData = JSON.parse(localStorage.getItem('shopping_pro_data')) || [];
+    let currentListIdx = null;
+
+    // --- MODALE ---
+    function customConfirm(message, onConfirm) {
+        document.getElementById('confirm-msg').innerText = message;
+        document.getElementById('modal-confirm').style.display = 'flex';
+        document.getElementById('confirm-yes-btn').onclick = () => {
+            onConfirm();
+            closeModal('modal-confirm');
+        };
+    }
+
+    function customPrompt(defaultValue, onConfirm) {
+        const input = document.getElementById('prompt-input');
+        input.value = defaultValue;
+        document.getElementById('modal-prompt').style.display = 'flex';
+        setTimeout(() => input.focus(), 100);
+        document.getElementById('prompt-ok-btn').onclick = () => {
+            if (input.value.trim()) onConfirm(input.value.trim());
+            closeModal('modal-prompt');
+        };
+    }
+
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    // --- DANE ---
+    function saveData() {
+        localStorage.setItem('shopping_pro_data', JSON.stringify(appData));
+        render();
+    }
+
+    // --- LISTY ---
+    function handleAddList() {
+        const input = document.getElementById('new-list-input');
+        if (!input.value.trim()) return;
+        appData.push({ name: input.value.trim(), items: [] });
+        input.value = '';
+        saveData();
+    }
+
+    function openList(idx) {
+        currentListIdx = idx;
+        document.getElementById('lists-view').classList.add('hidden');
+        document.getElementById('items-view').classList.remove('hidden');
+        document.getElementById('active-list-title').innerText = appData[idx].name;
+        render();
+    }
+
+    function closeList() {
+        currentListIdx = null;
+        document.getElementById('lists-view').classList.remove('hidden');
+        document.getElementById('items-view').classList.add('hidden');
+        render();
+    }
+
+    function editList(idx, e) {
+        e.stopPropagation();
+        customPrompt(appData[idx].name, (newName) => {
+            appData[idx].name = newName;
+            saveData();
+        });
+    }
+
+    function deleteList(idx, e) {
+        e.stopPropagation();
+        customConfirm(`Usunąć całą listę "${appData[idx].name}"?`, () => {
+            appData.splice(idx, 1);
+            saveData();
+        });
+    }
+
+    // --- ARTYKUŁY ---
+    function handleAddItem() {
+        const input = document.getElementById('new-item-input');
+        if (!input.value.trim()) return;
+        appData[currentListIdx].items.push({ text: input.value.trim(), checked: false });
+        input.value = '';
+        saveData();
+    }
+
+    function toggleItem(idx) {
+        appData[currentListIdx].items[idx].checked = !appData[currentListIdx].items[idx].checked;
+        saveData();
+    }
+
+    function editItem(idx) {
+        customPrompt(appData[currentListIdx].items[idx].text, (newVal) => {
+            appData[currentListIdx].items[idx].text = newVal;
+            saveData();
+        });
+    }
+
+    function deleteItem(idx) {
+        customConfirm("Usunąć ten produkt?", () => {
+            appData[currentListIdx].items.splice(idx, 1);
+            saveData();
+        });
+    }
+
+    // --- PLIKI ---
+    function exportData() {
+        const dataStr = JSON.stringify(appData, null, 2);
+        const blob = new Blob([dataStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `listy_zakupow_${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+    }
+
+    function importData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const imported = JSON.parse(e.target.result);
+                if (Array.isArray(imported)) {
+                    appData = imported;
+                    saveData();
+                }
+            } catch (err) { alert("Błąd pliku!"); }
+        };
+        reader.readAsText(file);
+    }
+
+    // --- RENDER ---
+    function render() {
+        if (currentListIdx === null) {
+            const container = document.getElementById('lists-container');
+            container.innerHTML = '';
+            appData.forEach((list, i) => {
+                container.innerHTML += `
+                    <li>
+                        <div class="clickable-area" onclick="openList(${i})">
+                            <strong>${list.name}</strong> <small style="color:#777">(${list.items.length})</small>
+                        </div>
+                        <div style="display:flex">
+                            <button class="btn-secondary" onclick="editList(${i}, event)">✎</button>
+                            <button class="btn-danger" onclick="deleteList(${i}, event)">✖</button>
+                        </div>
+                    </li>`;
+            });
+        } else {
+            const container = document.getElementById('items-container');
+            container.innerHTML = '';
+            appData[currentListIdx].items.forEach((item, i) => {
+                container.innerHTML += `
+                    <li>
+                        <div class="clickable-area ${item.checked ? 'completed' : ''}" onclick="toggleItem(${i})">
+                            ${item.text}
+                        </div>
+                        <div style="display:flex">
+                            <button class="btn-secondary" onclick="editItem(${i})">✎</button>
+                            <button class="btn-danger" onclick="deleteItem(${i})">✖</button>
+                        </div>
+                    </li>`;
+            });
+        }
+    }
+
+    render();
+</script>
+</body>
+</html>
